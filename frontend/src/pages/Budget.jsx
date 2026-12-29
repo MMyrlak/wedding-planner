@@ -15,8 +15,16 @@ import {
   CalendarClock,
   ChevronDown,
   ChevronUp,
+  Wine,
 } from "lucide-react";
 import api from "../api/client";
+
+const PAYER_LABELS = {
+  couple: "Para Młoda",
+  bride_parents: "Rodzice Młodej",
+  groom_parents: "Rodzice Młodego",
+  other: "Inny",
+};
 
 const DEFAULT_CATEGORIES = [
   "Sala i Catering",
@@ -42,6 +50,22 @@ export const Budget = () => {
   // Filtry
   const [selectedCategory, setSelectedCategory] = useState("");
   const [paidFilter, setPaidFilter] = useState("");
+  const [payerFilter, setPayerFilter] = useState("");
+
+  // Kalkulator alkoholu i napojów
+  const [showAlcoholCalc, setShowAlcoholCalc] = useState(false);
+  const [alcoholSummary, setAlcoholSummary] = useState({ active_adults: 0, active_children: 0, active_total: 0 });
+  const [alcParams, setAlcParams] = useState({
+    vodkaPerAdult: 0.5,
+    vodkaPrice: 35,
+    winePerAdult: 0.35,
+    winePrice: 30,
+    proseccoBottlesPer10: 2,
+    proseccoPrice: 28,
+    softLitersPerGuest: 1.5,
+    softPricePerLiter: 5,
+    reservePct: 10,
+  });
 
   // Modal pozycji budżetowej
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -52,6 +76,7 @@ export const Budget = () => {
     estimated_cost: 0,
     actual_cost: 0,
     paid: 0,
+    payer: "couple",
   });
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -73,13 +98,16 @@ export const Budget = () => {
       const params = {};
       if (selectedCategory) params.category = selectedCategory;
       if (paidFilter !== "") params.paid = Number(paidFilter);
+      if (payerFilter) params.payer = payerFilter;
 
-      const [itemsRes, instRes] = await Promise.all([
+      const [itemsRes, instRes, alcRes] = await Promise.all([
         api.get("/budget", { params }),
         api.get("/budget/installments"),
+        api.get("/budget/alcohol-summary").catch(() => ({ data: { active_adults: 0, active_children: 0, active_total: 0 } })),
       ]);
       setItems(itemsRes.data);
       setInstallments(instRes.data);
+      setAlcoholSummary(alcRes.data);
     } catch (err) {
       console.error(err);
       setError("Nie udało się pobrać pozycji budżetowych lub rat.");
@@ -90,7 +118,7 @@ export const Budget = () => {
 
   useEffect(() => {
     fetchBudgetAndInstallments();
-  }, [selectedCategory, paidFilter]);
+  }, [selectedCategory, paidFilter, payerFilter]);
 
   const formatMoney = (val) => {
     return new Intl.NumberFormat("pl-PL", {
@@ -132,6 +160,7 @@ export const Budget = () => {
       estimated_cost: 0,
       actual_cost: 0,
       paid: 0,
+      payer: "couple",
     });
     setFormError("");
     setIsModalOpen(true);
@@ -145,6 +174,7 @@ export const Budget = () => {
       estimated_cost: item.estimated_cost,
       actual_cost: item.actual_cost,
       paid: item.paid,
+      payer: item.payer || "couple",
     });
     setFormError("");
     setIsModalOpen(true);
@@ -161,6 +191,7 @@ export const Budget = () => {
       estimated_cost: parseFloat(formData.estimated_cost) || 0.0,
       actual_cost: parseFloat(formData.actual_cost) || 0.0,
       paid: Number(formData.paid),
+      payer: formData.payer || "couple",
     };
 
     try {
@@ -419,12 +450,170 @@ export const Budget = () => {
             <option value="1">Tylko opłacone</option>
             <option value="0">Tylko nieopłacone</option>
           </select>
+
+          <select
+            value={payerFilter}
+            onChange={(e) => setPayerFilter(e.target.value)}
+            className="text-xs py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          >
+            <option value="">Wszyscy płatnicy</option>
+            {Object.entries(PAYER_LABELS).map(([val, label]) => (
+              <option key={val} value={val}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setShowAlcoholCalc((v) => !v)}
+            className={`inline-flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-xl font-semibold border transition-colors ${
+              showAlcoholCalc
+                ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <Wine className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Kalkulator Alkoholu i Napojów</span>
+          </button>
         </div>
 
-        <span className="text-xs text-slate-400 font-medium">
-          Kliknij „Raty” przy wybranej pozycji, aby rozbić płatność na transze.
-        </span>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {Object.entries(PAYER_LABELS).map(([key, label]) => {
+            const sum = items
+              .filter((it) => (it.payer || "couple") === key)
+              .reduce((a, b) => a + (b.actual_cost || b.estimated_cost || 0), 0);
+            if (sum <= 0) return null;
+            return (
+              <span key={key} className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">
+                {label}: {formatMoney(sum)}
+              </span>
+            );
+          })}
+        </div>
       </div>
+
+      {/* Kalkulator Alkoholu i Napojów */}
+      {showAlcoholCalc && (() => {
+        const mult = 1 + (Number(alcParams.reservePct) || 0) / 100;
+        const adults = alcoholSummary.active_adults || 0;
+        const totalGuests = alcoholSummary.active_total || 0;
+        const vodkaBottles = Math.ceil(adults * alcParams.vodkaPerAdult * mult * 2);
+        const wineBottles = Math.ceil((adults * alcParams.winePerAdult * mult) / 0.75);
+        const proseccoBottles = Math.ceil((adults / 10) * alcParams.proseccoBottlesPer10 * mult);
+        const softLiters = Math.ceil(totalGuests * alcParams.softLitersPerGuest * mult);
+        const alcTotalCost =
+          vodkaBottles * alcParams.vodkaPrice +
+          wineBottles * alcParams.winePrice +
+          proseccoBottles * alcParams.proseccoPrice +
+          softLiters * alcParams.softPricePerLiter;
+
+        const handleAddAlcoholToBudget = async () => {
+          try {
+            await api.post("/budget", {
+              category: "Sala i Catering",
+              item_name: `Alkohol i napoje (${adults} dor., ${totalGuests} os.)`,
+              estimated_cost: alcTotalCost,
+              actual_cost: alcTotalCost,
+              paid: 0,
+              payer: "couple",
+            });
+            fetchBudgetAndInstallments();
+            alert("Dodano wyliczenie alkoholu i napojów do budżetu!");
+          } catch {
+            alert("Nie udało się dodać pozycji do budżetu.");
+          }
+        };
+
+        return (
+          <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Wine className="w-4 h-4 text-emerald-600" />
+                  Kalkulator Alkoholu i Napojów
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Wyliczenie dla aktywnych pewnych gości: <strong>{adults} dorosłych</strong> i <strong>{totalGuests} osób łącznie</strong> (+{alcParams.reservePct}% zapasu).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddAlcoholToBudget}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
+              >
+                Dodaj do budżetu ({formatMoney(alcTotalCost)})
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="bg-slate-50 p-3 rounded-xl space-y-1.5">
+                <span className="font-bold text-slate-800 block">Wódka (0,5 l)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={alcParams.vodkaPerAdult}
+                    onChange={(e) => setAlcParams({ ...alcParams, vodkaPerAdult: Number(e.target.value) })}
+                    className="w-14 px-1.5 py-1 bg-white border border-slate-200 rounded"
+                  />
+                  <span className="text-[11px] text-slate-500">l/dor.</span>
+                </div>
+                <div className="text-emerald-700 font-extrabold">{vodkaBottles} but. • {formatMoney(vodkaBottles * alcParams.vodkaPrice)}</div>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl space-y-1.5">
+                <span className="font-bold text-slate-800 block">Wino (0,75 l)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    value={alcParams.winePerAdult}
+                    onChange={(e) => setAlcParams({ ...alcParams, winePerAdult: Number(e.target.value) })}
+                    className="w-14 px-1.5 py-1 bg-white border border-slate-200 rounded"
+                  />
+                  <span className="text-[11px] text-slate-500">l/dor.</span>
+                </div>
+                <div className="text-emerald-700 font-extrabold">{wineBottles} but. • {formatMoney(wineBottles * alcParams.winePrice)}</div>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl space-y-1.5">
+                <span className="font-bold text-slate-800 block">Prosecco (toast)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={alcParams.proseccoBottlesPer10}
+                    onChange={(e) => setAlcParams({ ...alcParams, proseccoBottlesPer10: Number(e.target.value) })}
+                    className="w-14 px-1.5 py-1 bg-white border border-slate-200 rounded"
+                  />
+                  <span className="text-[11px] text-slate-500">but./10 os.</span>
+                </div>
+                <div className="text-emerald-700 font-extrabold">{proseccoBottles} but. • {formatMoney(proseccoBottles * alcParams.proseccoPrice)}</div>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl space-y-1.5">
+                <span className="font-bold text-slate-800 block">Napoje / Soki</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    value={alcParams.softLitersPerGuest}
+                    onChange={(e) => setAlcParams({ ...alcParams, softLitersPerGuest: Number(e.target.value) })}
+                    className="w-14 px-1.5 py-1 bg-white border border-slate-200 rounded"
+                  />
+                  <span className="text-[11px] text-slate-500">l/os.</span>
+                </div>
+                <div className="text-emerald-700 font-extrabold">{softLiters} l • {formatMoney(softLiters * alcParams.softPricePerLiter)}</div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Tabela wydatków z rozwijanymi ratami */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
@@ -435,6 +624,7 @@ export const Budget = () => {
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Pozycja / Usługa</th>
                 <th className="py-3 px-4">Kategoria</th>
+                <th className="py-3 px-4">Kto płaci</th>
                 <th className="py-3 px-4 text-right">Szacowany</th>
                 <th className="py-3 px-4 text-right">Rzeczywisty</th>
                 <th className="py-3 px-4 text-center">Harmonogram Rat</th>
@@ -488,6 +678,12 @@ export const Budget = () => {
                         <td className="py-3.5 px-4">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium text-[11px]">
                             {item.category}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-medium text-[11px]">
+                            {PAYER_LABELS[item.payer] || "Para Młoda"}
                           </span>
                         </td>
 
@@ -759,7 +955,24 @@ export const Budget = () => {
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kto płaci za tę pozycję?
+                  </label>
+                  <select
+                    value={formData.payer}
+                    onChange={(e) => setFormData({ ...formData, payer: e.target.value })}
+                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {Object.entries(PAYER_LABELS).map(([val, label]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <label className="flex items-center gap-2.5 cursor-pointer p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <input
                     type="checkbox"

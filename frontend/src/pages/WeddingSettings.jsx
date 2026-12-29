@@ -41,6 +41,11 @@ export const WeddingSettings = () => {
     afterparty_price: 120,
     hotel_price: 150,
     guest_limit: "",
+    ceremony_time: "",
+    ceremony_place: "",
+    maps_url: "",
+    dress_code: "",
+    welcome_message: "",
     theme_color: "emerald",
   });
 
@@ -80,6 +85,11 @@ export const WeddingSettings = () => {
         wedding_date: settingsRes.data.wedding_date || "",
         venue_name: settingsRes.data.venue_name || "",
         guest_limit: settingsRes.data.guest_limit ?? "",
+        ceremony_time: settingsRes.data.ceremony_time || "",
+        ceremony_place: settingsRes.data.ceremony_place || "",
+        maps_url: settingsRes.data.maps_url || "",
+        dress_code: settingsRes.data.dress_code || "",
+        welcome_message: settingsRes.data.welcome_message || "",
       });
       if (settingsRes.data.theme_color) {
         setThemeColor(settingsRes.data.theme_color);
@@ -123,6 +133,11 @@ export const WeddingSettings = () => {
         afterparty_price: parseFloat(settings.afterparty_price) || 0,
         hotel_price: parseFloat(settings.hotel_price) || 0,
         guest_limit: settings.guest_limit ? parseInt(settings.guest_limit, 10) : null,
+        ceremony_time: settings.ceremony_time.trim() || null,
+        ceremony_place: settings.ceremony_place.trim() || null,
+        maps_url: settings.maps_url.trim() || null,
+        dress_code: settings.dress_code.trim() || null,
+        welcome_message: settings.welcome_message.trim() || null,
         theme_color: settings.theme_color,
       };
 
@@ -132,6 +147,11 @@ export const WeddingSettings = () => {
         wedding_date: res.data.wedding_date || "",
         venue_name: res.data.venue_name || "",
         guest_limit: res.data.guest_limit ?? "",
+        ceremony_time: res.data.ceremony_time || "",
+        ceremony_place: res.data.ceremony_place || "",
+        maps_url: res.data.maps_url || "",
+        dress_code: res.data.dress_code || "",
+        welcome_message: res.data.welcome_message || "",
       });
       setThemeColor(res.data.theme_color);
       setSaveSuccess(true);
@@ -358,6 +378,74 @@ export const WeddingSettings = () => {
                 <span className="text-[11px] text-slate-400 block mt-1">
                   Wyświetla pasek limitu i ostrzeżenia na Pulpicie Głównym.
                 </span>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Wizytówka Wesela (dla Gości na stronie RSVP)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Godzina ceremonii
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.ceremony_time}
+                      onChange={(e) => setSettings({ ...settings, ceremony_time: e.target.value })}
+                      placeholder="np. 15:00"
+                      className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Dress code
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.dress_code}
+                      onChange={(e) => setSettings({ ...settings, dress_code: e.target.value })}
+                      placeholder="np. Elegancki / Koktajlowy"
+                      className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Miejsce ceremonii (Kościół / USC)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.ceremony_place}
+                    onChange={(e) => setSettings({ ...settings, ceremony_place: e.target.value })}
+                    placeholder="np. Kościół św. Anny, ul. Główna 1"
+                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Link do Google Maps (dojazd)
+                  </label>
+                  <input
+                    type="url"
+                    value={settings.maps_url}
+                    onChange={(e) => setSettings({ ...settings, maps_url: e.target.value })}
+                    placeholder="https://maps.google.com/..."
+                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Wiadomość powitalna / Info dla gości (np. co zamiast kwiatów)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={settings.welcome_message}
+                    onChange={(e) => setSettings({ ...settings, welcome_message: e.target.value })}
+                    placeholder="np. Zamiast kwiatów ucieszy nas butelka dobrego wina..."
+                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
               </div>
             </div>
           </div>

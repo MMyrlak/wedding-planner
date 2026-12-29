@@ -21,6 +21,7 @@ import {
   Search,
   MessageSquareWarning,
   Download,
+  Map,
 } from "lucide-react";
 import api from "../api/client";
 
@@ -30,6 +31,9 @@ export const Tables = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchUnassigned, setSearchUnassigned] = useState("");
+  const [viewMode, setViewMode] = useState("list"); // "list" | "map2d"
+  const [selectedMapTableId, setSelectedMapTableId] = useState(null);
+  const [draggingMapTable, setDraggingMapTable] = useState(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
@@ -236,6 +240,33 @@ export const Tables = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                viewMode === "list"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+              <span>Usadzanie</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("map2d")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                viewMode === "map2d"
+                  ? "bg-white text-emerald-700 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Map className="w-3.5 h-3.5" />
+              <span>Mapa Sali 2D</span>
+            </button>
+          </div>
+
           <button
             onClick={handleExportTablesPdf}
             className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold shadow-xs transition-colors"
@@ -279,7 +310,147 @@ export const Tables = () => {
         </div>
       )}
 
+      {/* Widok Mapy Sali 2D */}
+      {viewMode === "map2d" && (
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+          <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-slate-600">
+                Przeciągnij stoły po sali, aby ustawić ich położenie. Kliknij stół, aby podejrzeć listę gości.
+              </span>
+              <span className="text-[11px] text-slate-400">Zapis automatyczny</span>
+            </div>
+
+            <div
+              id="floorplan-canvas"
+              onMouseMove={(e) => {
+                if (!draggingMapTable) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = Math.max(2, Math.min(86, ((e.clientX - rect.left - draggingMapTable.offsetX) / rect.width) * 100));
+                const y = Math.max(8, Math.min(84, ((e.clientY - rect.top - draggingMapTable.offsetY) / rect.height) * 100));
+                setTables((prev) =>
+                  prev.map((t) => (t.id === draggingMapTable.id ? { ...t, pos_x: Math.round(x * 10) / 10, pos_y: Math.round(y * 10) / 10 } : t))
+                );
+              }}
+              onMouseUp={async () => {
+                if (!draggingMapTable) return;
+                const moved = tables.find((t) => t.id === draggingMapTable.id);
+                setDraggingMapTable(null);
+                if (moved) {
+                  try {
+                    await api.put(`/tables/${moved.id}`, { pos_x: moved.pos_x, pos_y: moved.pos_y });
+                  } catch {
+                    console.error("Nie udało się zapisać pozycji stołu.");
+                  }
+                }
+              }}
+              onMouseLeave={() => setDraggingMapTable(null)}
+              className="relative w-full h-[580px] rounded-2xl bg-slate-50 border-2 border-dashed border-slate-200 overflow-hidden select-none"
+              style={{
+                backgroundImage: "radial-gradient(#cbd5e1 1px, transparent 1px)",
+                backgroundSize: "24px 24px",
+              }}
+            >
+              {/* Strefy orientacyjne sali */}
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-xl bg-emerald-100/80 border border-emerald-200 text-emerald-900 text-[11px] font-bold tracking-wider uppercase">
+                Parkiet / Stół Prezydialny
+              </div>
+              <div className="absolute bottom-3 right-4 px-3 py-1 rounded-lg bg-slate-200/80 text-slate-600 text-[10px] font-semibold uppercase">
+                Wejście / DJ
+              </div>
+
+              {tables.map((t, idx) => {
+                const defaultX = 8 + (idx % 4) * 22;
+                const defaultY = 16 + Math.floor(idx / 4) * 24;
+                const posX = t.pos_x ?? defaultX;
+                const posY = t.pos_y ?? defaultY;
+                const tGuests = guests.filter((g) => g.table_id === t.id);
+                const isFull = tGuests.length >= t.capacity;
+                const hasConflict = tGuests.some((g) => g.rsvp_status === "declined" || g.list_status === "considered");
+                const isSelected = selectedMapTableId === t.id;
+
+                return (
+                  <div
+                    key={t.id}
+                    onMouseDown={(e) => {
+                      const cardRect = e.currentTarget.getBoundingClientRect();
+                      setSelectedMapTableId(t.id);
+                      setDraggingMapTable({
+                        id: t.id,
+                        offsetX: e.clientX - cardRect.left,
+                        offsetY: e.clientY - cardRect.top,
+                      });
+                    }}
+                    style={{ left: `${posX}%`, top: `${posY}%` }}
+                    className={`absolute cursor-grab active:cursor-grabbing flex flex-col items-center justify-center text-center transition-shadow shadow-sm border-2 ${
+                      t.shape === "round" ? "w-28 h-28 rounded-full" : "w-36 h-22 rounded-xl"
+                    } ${
+                      isSelected
+                        ? "ring-4 ring-emerald-500/25 border-emerald-600 bg-white z-20"
+                        : hasConflict
+                        ? "border-amber-400 bg-amber-50/95 z-10"
+                        : isFull
+                        ? "border-emerald-500 bg-emerald-50/95 z-10"
+                        : "border-slate-300 bg-white/95 hover:border-emerald-400 z-10"
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-slate-900 px-2 truncate max-w-full">{t.name}</span>
+                    <span className={`text-[11px] font-extrabold mt-0.5 ${isFull ? "text-emerald-700" : "text-slate-500"}`}>
+                      {tGuests.length} / {t.capacity} os.
+                    </span>
+                    {hasConflict && (
+                      <span className="text-[9px] font-bold text-amber-800 mt-0.5">Konflikt!</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Prawy panel podglądu wybranego stołu */}
+          <div className="lg:col-span-1 bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-3">
+            {(() => {
+              const selTable = tables.find((t) => t.id === selectedMapTableId) || tables[0];
+              if (!selTable) {
+                return <p className="text-xs text-slate-400">Dodaj pierwszy stół, aby zobaczyć go na mapie.</p>;
+              }
+              const selGuests = guests.filter((g) => g.table_id === selTable.id);
+              return (
+                <>
+                  <div className="border-b border-slate-100 pb-2.5">
+                    <h3 className="font-bold text-slate-900 text-sm">{selTable.name}</h3>
+                    <p className="text-xs text-slate-500">
+                      Zajęte: <strong>{selGuests.length} / {selTable.capacity}</strong> miejsc
+                    </p>
+                  </div>
+                  {selGuests.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">Brak przypisanych gości przy tym stole.</p>
+                  ) : (
+                    <ul className="space-y-1.5 max-h-[460px] overflow-y-auto">
+                      {selGuests.map((g) => (
+                        <li
+                          key={g.id}
+                          className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs flex items-center justify-between gap-2"
+                        >
+                          <span className="font-semibold text-slate-800 truncate">
+                            {g.first_name} {g.last_name}
+                          </span>
+                          <span className="text-[10px] text-slate-500 shrink-0">
+                            {g.diet !== "standard" ? g.diet : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
       {/* Główny obszar Drag & Drop */}
+      {viewMode === "list" && (
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           {/* Lewy panel boczny: Nieprzypisani goście */}
@@ -577,6 +748,7 @@ export const Tables = () => {
           </div>
         </div>
       </DragDropContext>
+      )}
 
       {/* Modal dodawania / edycji stołu */}
       {isModalOpen && (

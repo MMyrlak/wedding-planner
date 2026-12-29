@@ -175,6 +175,11 @@ def update_wedding_settings(
                 afterparty_price = ?,
                 hotel_price = ?,
                 guest_limit = ?,
+                ceremony_time = ?,
+                ceremony_place = ?,
+                maps_url = ?,
+                dress_code = ?,
+                welcome_message = ?,
                 theme_color = ?
             WHERE id = ?
             RETURNING *
@@ -193,6 +198,11 @@ def update_wedding_settings(
                 float(merged["afterparty_price"]),
                 float(merged["hotel_price"]),
                 merged.get("guest_limit"),
+                merged.get("ceremony_time"),
+                merged.get("ceremony_place"),
+                merged.get("maps_url"),
+                merged.get("dress_code"),
+                merged.get("welcome_message"),
                 merged["theme_color"],
                 wid,
             ],

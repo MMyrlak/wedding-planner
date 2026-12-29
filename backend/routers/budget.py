@@ -21,6 +21,7 @@ router = APIRouter(prefix="/budget", tags=["Budget"])
 def get_budget_items(
     category: Optional[str] = Query(None),
     paid: Optional[int] = Query(None),
+    payer: Optional[str] = Query(None),
     current_user: UserResponse = Depends(get_current_user),
 ):
     with get_db() as client:
@@ -35,6 +36,10 @@ def get_budget_items(
         if paid is not None:
             query += " AND paid = ?"
             params.append(paid)
+
+        if payer:
+            query += " AND COALESCE(payer, 'couple') = ?"
+            params.append(payer)
 
         query += " ORDER BY category ASC, id ASC"
 
@@ -51,8 +56,8 @@ def create_budget_item(
         wid = _get_or_create_wedding_id(client, current_user)
         res = client.execute(
             """
-            INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id, payer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING *
             """,
             [
@@ -62,6 +67,8 @@ def create_budget_item(
                 item.estimated_cost,
                 item.actual_cost,
                 item.paid,
+                item.vendor_id,
+                item.payer or "couple",
             ],
         )
         return row_to_dict(res.rows[0])
@@ -89,7 +96,7 @@ def update_budget_item(
         res = client.execute(
             """
             UPDATE budget_items
-            SET category = ?, item_name = ?, estimated_cost = ?, actual_cost = ?, paid = ?
+            SET category = ?, item_name = ?, estimated_cost = ?, actual_cost = ?, paid = ?, payer = ?
             WHERE id = ? AND wedding_id = ?
             RETURNING *
             """,
@@ -99,6 +106,7 @@ def update_budget_item(
                 merged["estimated_cost"],
                 merged["actual_cost"],
                 merged["paid"],
+                merged.get("payer") or "couple",
                 item_id,
                 wid,
             ],
@@ -120,6 +128,38 @@ def delete_budget_item(
         if not res.rows:
             raise HTTPException(status_code=404, detail="Pozycja budżetowa nie istnieje")
         client.execute("DELETE FROM budget_items WHERE id = ? AND wedding_id = ?", [item_id, wid])
+
+# ==========================================
+# KALKULATOR ALKOHOLU I NAPOJÓW
+# ==========================================
+
+@router.get("/alcohol-summary")
+def get_alcohol_summary(current_user: UserResponse = Depends(get_current_user)):
+    """Zwraca liczbę aktywnych pewnych dorosłych oraz dzieci do kalkulatora alkoholu i napojów."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        res = client.execute(
+            """
+            SELECT
+                SUM(CASE WHEN age_category = 'adult' THEN 1 ELSE 0 END) AS active_adults,
+                SUM(CASE WHEN age_category = 'child' THEN 1 ELSE 0 END) AS active_children,
+                SUM(CASE WHEN age_category = 'toddler' THEN 1 ELSE 0 END) AS active_toddlers,
+                COUNT(*) AS active_total
+            FROM guests
+            WHERE wedding_id = ?
+              AND rsvp_status != 'declined'
+              AND COALESCE(list_status, 'certain') != 'considered'
+            """,
+            [wid],
+        )
+        row = row_to_dict(res.rows[0]) if res.rows else {}
+        return {
+            "active_adults": row.get("active_adults") or 0,
+            "active_children": row.get("active_children") or 0,
+            "active_toddlers": row.get("active_toddlers") or 0,
+            "active_total": row.get("active_total") or 0,
+        }
+
 
 # ==========================================
 # HARMONOGRAM RAT I ZALICZEK

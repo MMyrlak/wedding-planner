@@ -8,6 +8,11 @@ import {
   Utensils,
   AlertCircle,
   Bus,
+  Calendar,
+  MapPin,
+  Clock,
+  Sparkles,
+  ExternalLink,
 } from "lucide-react";
 import axios from "axios";
 
@@ -16,6 +21,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 export const PublicRsvp = () => {
   const { token } = useParams();
   const [guests, setGuests] = useState([]);
+  const [weddingInfo, setWeddingInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -26,8 +32,12 @@ export const PublicRsvp = () => {
       setLoading(true);
       setError("");
       try {
-        const res = await axios.get(`${API_BASE_URL}/guests/rsvp/${token}`);
-        setGuests(res.data);
+        const [guestsRes, infoRes] = await Promise.all([
+          axios.get(`${API_BASE_URL}/guests/rsvp/${token}`),
+          axios.get(`${API_BASE_URL}/guests/rsvp/${token}/info`).catch(() => ({ data: null })),
+        ]);
+        setGuests(guestsRes.data);
+        setWeddingInfo(infoRes.data);
       } catch (err) {
         console.error(err);
         setError("Nie znaleziono zaproszenia lub podany link jest nieaktywny.");
@@ -123,17 +133,85 @@ export const PublicRsvp = () => {
   return (
     <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 lg:px-8 flex flex-col justify-center">
       <div className="max-w-xl mx-auto w-full">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-3 shadow-xs">
             <Heart className="w-6 h-6 fill-emerald-600 text-emerald-600" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Potwierdzenie Przybycia
+            {weddingInfo?.wedding_name || "Potwierdzenie Przybycia"}
           </h1>
           <p className="text-sm text-slate-500 mt-2">
             Będziemy zaszczyceni Waszą obecnością. Prosimy o potwierdzenie udziału oraz preferencji organizacyjnych.
           </p>
         </div>
+
+        {weddingInfo && (weddingInfo.wedding_date || weddingInfo.venue_name || weddingInfo.ceremony_place || weddingInfo.welcome_message || weddingInfo.dress_code) && (
+          <div className="bg-white p-5 rounded-2xl border border-emerald-100 shadow-sm mb-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                <Calendar className="w-4 h-4 text-emerald-600" />
+                <span>
+                  {weddingInfo.wedding_date
+                    ? new Date(weddingInfo.wedding_date).toLocaleDateString("pl-PL", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })
+                    : "Informacje o uroczystości"}
+                </span>
+                {weddingInfo.ceremony_time && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <Clock className="w-3 h-3" />
+                    {weddingInfo.ceremony_time}
+                  </span>
+                )}
+              </div>
+              {weddingInfo.dress_code && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  <Sparkles className="w-3 h-3" />
+                  Dress code: {weddingInfo.dress_code}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
+              {weddingInfo.ceremony_place && (
+                <div className="bg-slate-50 p-3 rounded-xl">
+                  <span className="font-bold text-slate-800 block mb-0.5">Ceremonia</span>
+                  <span>{weddingInfo.ceremony_place}</span>
+                </div>
+              )}
+              {weddingInfo.venue_name && (
+                <div className="bg-slate-50 p-3 rounded-xl flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-slate-800 block mb-0.5">Przyjęcie Weselne</span>
+                    <span className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      {weddingInfo.venue_name}
+                    </span>
+                  </div>
+                  {weddingInfo.maps_url && (
+                    <a
+                      href={weddingInfo.maps_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 rounded-lg font-semibold shrink-0"
+                    >
+                      <span>Mapa</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {weddingInfo.welcome_message && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 text-xs text-slate-700 leading-relaxed">
+                {weddingInfo.welcome_message}
+              </div>
+            )}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {guests.map((g) => (

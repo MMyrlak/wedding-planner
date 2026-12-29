@@ -36,12 +36,14 @@ def get_tables(current_user: UserResponse = Depends(get_current_user)):
                 t.id, 
                 t.name, 
                 t.capacity, 
-                t.shape, 
+                t.shape,
+                t.pos_x,
+                t.pos_y,
                 COUNT(g.id) AS assigned_count
             FROM wedding_tables t
             LEFT JOIN guests g ON g.table_id = t.id AND g.wedding_id = t.wedding_id
             WHERE t.wedding_id = ?
-            GROUP BY t.id, t.name, t.capacity, t.shape
+            GROUP BY t.id, t.name, t.capacity, t.shape, t.pos_x, t.pos_y
             ORDER BY t.id ASC
             """,
             [wid],
@@ -58,11 +60,11 @@ def create_table(
         wid = _get_or_create_wedding_id(client, current_user)
         res = client.execute(
             """
-            INSERT INTO wedding_tables (wedding_id, name, capacity, shape)
-            VALUES (?, ?, ?, ?)
-            RETURNING id, name, capacity, shape
+            INSERT INTO wedding_tables (wedding_id, name, capacity, shape, pos_x, pos_y)
+            VALUES (?, ?, ?, ?, ?, ?)
+            RETURNING id, name, capacity, shape, pos_x, pos_y
             """,
-            [wid, table.name.strip(), table.capacity, table.shape],
+            [wid, table.name.strip(), table.capacity, table.shape, table.pos_x, table.pos_y],
         )
         created = row_to_dict(res.rows[0])
         created["assigned_count"] = 0
@@ -82,12 +84,14 @@ def get_table(
                 t.id, 
                 t.name, 
                 t.capacity, 
-                t.shape, 
+                t.shape,
+                t.pos_x,
+                t.pos_y,
                 COUNT(g.id) AS assigned_count
             FROM wedding_tables t
             LEFT JOIN guests g ON g.table_id = t.id AND g.wedding_id = t.wedding_id
             WHERE t.id = ? AND t.wedding_id = ?
-            GROUP BY t.id, t.name, t.capacity, t.shape
+            GROUP BY t.id, t.name, t.capacity, t.shape, t.pos_x, t.pos_y
             """,
             [table_id, wid],
         )
@@ -134,10 +138,10 @@ def update_table(
         client.execute(
             """
             UPDATE wedding_tables
-            SET name = ?, capacity = ?, shape = ?
+            SET name = ?, capacity = ?, shape = ?, pos_x = ?, pos_y = ?
             WHERE id = ? AND wedding_id = ?
             """,
-            [merged["name"], merged["capacity"], merged["shape"], table_id, wid],
+            [merged["name"], merged["capacity"], merged["shape"], merged.get("pos_x"), merged.get("pos_y"), table_id, wid],
         )
 
         res = client.execute(
@@ -146,12 +150,14 @@ def update_table(
                 t.id, 
                 t.name, 
                 t.capacity, 
-                t.shape, 
+                t.shape,
+                t.pos_x,
+                t.pos_y,
                 COUNT(g.id) AS assigned_count
             FROM wedding_tables t
             LEFT JOIN guests g ON g.table_id = t.id AND g.wedding_id = t.wedding_id
             WHERE t.id = ? AND t.wedding_id = ?
-            GROUP BY t.id, t.name, t.capacity, t.shape
+            GROUP BY t.id, t.name, t.capacity, t.shape, t.pos_x, t.pos_y
             """,
             [table_id, wid],
         )

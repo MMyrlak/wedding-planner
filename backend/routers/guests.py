@@ -75,6 +75,33 @@ def _ensure_plus_one_companion(client, wid: int, main_guest: dict) -> None:
 # PUBLIC ENDPOINTS (BEZ AUTORYZACJI)
 # ==========================================
 
+@router.get("/rsvp/{token}/info")
+def get_rsvp_wedding_info(token: str):
+    """Pobiera publiczne informacje o weselu (mini-strona dla gości) na podstawie tokena RSVP."""
+    with get_db() as client:
+        res = client.execute(
+            "SELECT wedding_id FROM guests WHERE rsvp_token = ? LIMIT 1",
+            [token],
+        )
+        if not res.rows:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Nie znaleziono zaproszenia dla podanego kodu RSVP",
+            )
+        wid = row_to_dict(res.rows[0]).get("wedding_id")
+        if wid is None:
+            return {}
+        w_res = client.execute(
+            """
+            SELECT wedding_name, wedding_date, venue_name, ceremony_time,
+                   ceremony_place, maps_url, dress_code, welcome_message
+            FROM weddings WHERE id = ? LIMIT 1
+            """,
+            [wid],
+        )
+        return row_to_dict(w_res.rows[0]) if w_res.rows else {}
+
+
 @router.get("/rsvp/{token}", response_model=List[GuestResponse])
 def get_rsvp_group_by_token(token: str):
     """

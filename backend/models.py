@@ -81,6 +81,11 @@ class WeddingSettingsBase(BaseModel):
     afterparty_price: float = Field(default=120.0, ge=0.0)
     hotel_price: float = Field(default=150.0, ge=0.0)
     guest_limit: Optional[int] = Field(default=None, ge=1)
+    ceremony_time: Optional[str] = Field(default=None, max_length=20)
+    ceremony_place: Optional[str] = Field(default=None, max_length=200)
+    maps_url: Optional[str] = Field(default=None, max_length=500)
+    dress_code: Optional[str] = Field(default=None, max_length=150)
+    welcome_message: Optional[str] = Field(default=None, max_length=1000)
     theme_color: ThemeColor = "emerald"
 
 
@@ -98,6 +103,11 @@ class WeddingSettingsUpdate(BaseModel):
     afterparty_price: Optional[float] = Field(default=None, ge=0.0)
     hotel_price: Optional[float] = Field(default=None, ge=0.0)
     guest_limit: Optional[int] = Field(default=None, ge=1)
+    ceremony_time: Optional[str] = Field(default=None, max_length=20)
+    ceremony_place: Optional[str] = Field(default=None, max_length=200)
+    maps_url: Optional[str] = Field(default=None, max_length=500)
+    dress_code: Optional[str] = Field(default=None, max_length=150)
+    welcome_message: Optional[str] = Field(default=None, max_length=1000)
     theme_color: Optional[ThemeColor] = None
 
 
@@ -167,6 +177,8 @@ class WeddingTableBase(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     capacity: int = Field(gt=0)
     shape: TableShape = "round"
+    pos_x: Optional[float] = None
+    pos_y: Optional[float] = None
 
 
 class WeddingTableCreate(WeddingTableBase):
@@ -177,6 +189,8 @@ class WeddingTableUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     capacity: Optional[int] = Field(default=None, gt=0)
     shape: Optional[TableShape] = None
+    pos_x: Optional[float] = None
+    pos_y: Optional[float] = None
 
 
 class WeddingTableResponse(WeddingTableBase):
@@ -386,6 +400,9 @@ class TransportReportSummary(BaseModel):
 # BUDGET & INSTALLMENTS SCHEMAS
 # ==========================================
 
+BudgetPayer = Literal["couple", "bride_parents", "groom_parents", "other"]
+
+
 class BudgetItemBase(BaseModel):
     category: str = Field(min_length=1, max_length=100)
     item_name: str = Field(min_length=1, max_length=200)
@@ -393,6 +410,7 @@ class BudgetItemBase(BaseModel):
     actual_cost: float = Field(default=0.0, ge=0.0)
     paid: int = Field(default=0, ge=0, le=1)
     vendor_id: Optional[int] = None
+    payer: BudgetPayer = "couple"
 
 
 class BudgetItemCreate(BudgetItemBase):
@@ -405,6 +423,7 @@ class BudgetItemUpdate(BaseModel):
     estimated_cost: Optional[float] = Field(default=None, ge=0.0)
     actual_cost: Optional[float] = Field(default=None, ge=0.0)
     paid: Optional[int] = Field(default=None, ge=0, le=1)
+    payer: Optional[BudgetPayer] = None
 
 
 class BudgetItemResponse(BudgetItemBase):
