@@ -35,6 +35,13 @@ export const Tables = () => {
   const [selectedMapTableId, setSelectedMapTableId] = useState(null);
   const [draggingMapTable, setDraggingMapTable] = useState(null);
 
+  const DEFAULT_ZONES = {
+    dancefloor: { label: "Parkiet / Stół Prezydialny", x: 30, y: 4, w: 40, h: 11 },
+    dj: { label: "DJ / Zespół", x: 74, y: 80, w: 22, h: 12 },
+  };
+  const [zones, setZones] = useState(DEFAULT_ZONES);
+  const [activeZoneOp, setActiveZoneOp] = useState(null); // { key, mode: 'drag'|'resize', startX, startY, orig }
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
   const [formData, setFormData] = useState({
@@ -49,12 +56,24 @@ export const Tables = () => {
     setLoading(true);
     setError("");
     try {
-      const [tablesRes, guestsRes] = await Promise.all([
+      const [tablesRes, guestsRes, settingsRes] = await Promise.all([
         api.get("/tables"),
         api.get("/guests"),
+        api.get("/wedding/settings").catch(() => ({ data: null })),
       ]);
       setTables(tablesRes.data);
       setGuests(guestsRes.data);
+      if (settingsRes.data?.floorplan_zones) {
+        try {
+          const parsed = JSON.parse(settingsRes.data.floorplan_zones);
+          setZones((prev) => ({
+            dancefloor: { ...prev.dancefloor, ...(parsed.dancefloor || {}) },
+            dj: { ...prev.dj, ...(parsed.dj || {}) },
+          }));
+        } catch {
+          // ignore invalid JSON
+        }
+      }
     } catch (err) {
       console.error(err);
       setError("Nie udało się pobrać danych stołów lub gości.");
@@ -314,50 +333,138 @@ export const Tables = () => {
       {viewMode === "map2d" && (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
               <span className="text-xs font-semibold text-slate-600">
-                Przeciągnij stoły po sali, aby ustawić ich położenie. Kliknij stół, aby podejrzeć listę gości.
+                Przeciągaj stoły, Parkiet i DJ-a po sali. Złap za prawy dolny róg Parkietu lub DJ-a, aby zmienić rozmiar.
               </span>
-              <span className="text-[11px] text-slate-400">Zapis automatyczny</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setZones(DEFAULT_ZONES);
+                    try {
+                      await api.put("/wedding/settings", { floorplan_zones: JSON.stringify(DEFAULT_ZONES) });
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline"
+                >
+                  Resetuj strefy
+                </button>
+                <span className="text-[11px] text-slate-400">Zapis automatyczny</span>
+              </div>
             </div>
 
             <div
               id="floorplan-canvas"
               onMouseMove={(e) => {
-                if (!draggingMapTable) return;
                 const rect = e.currentTarget.getBoundingClientRect();
-                const x = Math.max(2, Math.min(86, ((e.clientX - rect.left - draggingMapTable.offsetX) / rect.width) * 100));
-                const y = Math.max(8, Math.min(84, ((e.clientY - rect.top - draggingMapTable.offsetY) / rect.height) * 100));
-                setTables((prev) =>
-                  prev.map((t) => (t.id === draggingMapTable.id ? { ...t, pos_x: Math.round(x * 10) / 10, pos_y: Math.round(y * 10) / 10 } : t))
-                );
+                if (draggingMapTable) {
+                  const x = Math.max(2, Math.min(86, ((e.clientX - rect.left - draggingMapTable.offsetX) / rect.width) * 100));
+                  const y = Math.max(2, Math.min(84, ((e.clientY - rect.top - draggingMapTable.offsetY) / rect.height) * 100));
+                  setTables((prev) =>
+                    prev.map((t) => (t.id === draggingMapTable.id ? { ...t, pos_x: Math.round(x * 10) / 10, pos_y: Math.round(y * 10) / 10 } : t))
+                  );
+                } else if (activeZoneOp) {
+                  const dxPct = ((e.clientX - activeZoneOp.startX) / rect.width) * 100;
+                  const dyPct = ((e.clientY - activeZoneOp.startY) / rect.height) * 100;
+                  const { key, mode, orig } = activeZoneOp;
+                  setZones((prev) => {
+                    const cur = prev[key];
+                    if (mode === "drag") {
+                      const nx = Math.max(1, Math.min(99 - cur.w, orig.x + dxPct));
+                      const ny = Math.max(1, Math.min(99 - cur.h, orig.y + dyPct));
+                      return { ...prev, [key]: { ...cur, x: Math.round(nx * 10) / 10, y: Math.round(ny * 10) / 10 } };
+                    } else {
+                      const nw = Math.max(10, Math.min(99 - orig.x, orig.w + dxPct));
+                      const nh = Math.max(7, Math.min(99 - orig.y, orig.h + dyPct));
+                      return { ...prev, [key]: { ...cur, w: Math.round(nw * 10) / 10, h: Math.round(nh * 10) / 10 } };
+                    }
+                  });
+                }
               }}
               onMouseUp={async () => {
-                if (!draggingMapTable) return;
-                const moved = tables.find((t) => t.id === draggingMapTable.id);
-                setDraggingMapTable(null);
-                if (moved) {
+                if (draggingMapTable) {
+                  const moved = tables.find((t) => t.id === draggingMapTable.id);
+                  setDraggingMapTable(null);
+                  if (moved) {
+                    try {
+                      await api.put(`/tables/${moved.id}`, { pos_x: moved.pos_x, pos_y: moved.pos_y });
+                    } catch {
+                      console.error("Nie udało się zapisać pozycji stołu.");
+                    }
+                  }
+                }
+                if (activeZoneOp) {
+                  setActiveZoneOp(null);
                   try {
-                    await api.put(`/tables/${moved.id}`, { pos_x: moved.pos_x, pos_y: moved.pos_y });
+                    await api.put("/wedding/settings", { floorplan_zones: JSON.stringify(zones) });
                   } catch {
-                    console.error("Nie udało się zapisać pozycji stołu.");
+                    console.error("Nie udało się zapisać stref sali.");
                   }
                 }
               }}
-              onMouseLeave={() => setDraggingMapTable(null)}
+              onMouseLeave={() => {
+                setDraggingMapTable(null);
+                setActiveZoneOp(null);
+              }}
               className="relative w-full h-[580px] rounded-2xl bg-slate-50 border-2 border-dashed border-slate-200 overflow-hidden select-none"
               style={{
                 backgroundImage: "radial-gradient(#cbd5e1 1px, transparent 1px)",
                 backgroundSize: "24px 24px",
               }}
             >
-              {/* Strefy orientacyjne sali */}
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 px-6 py-1.5 rounded-xl bg-emerald-100/80 border border-emerald-200 text-emerald-900 text-[11px] font-bold tracking-wider uppercase">
-                Parkiet / Stół Prezydialny
-              </div>
-              <div className="absolute bottom-3 right-4 px-3 py-1 rounded-lg bg-slate-200/80 text-slate-600 text-[10px] font-semibold uppercase">
-                Wejście / DJ
-              </div>
+              {/* Przesuwalne i skalowalne strefy sali (Parkiet oraz DJ) */}
+              {[
+                {
+                  key: "dancefloor",
+                  bg: "bg-emerald-100/80 border-emerald-300 text-emerald-900",
+                },
+                {
+                  key: "dj",
+                  bg: "bg-indigo-100/80 border-indigo-300 text-indigo-900",
+                },
+              ].map(({ key, bg }) => {
+                const z = zones[key];
+                return (
+                  <div
+                    key={key}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setActiveZoneOp({
+                        key,
+                        mode: "drag",
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        orig: { ...z },
+                      });
+                    }}
+                    style={{ left: `${z.x}%`, top: `${z.y}%`, width: `${z.w}%`, height: `${z.h}%` }}
+                    className={`absolute rounded-xl border-2 flex items-center justify-center text-center px-2 cursor-grab active:cursor-grabbing z-5 shadow-2xs ${bg}`}
+                  >
+                    <span className="text-[11px] font-bold tracking-wide uppercase pointer-events-none select-none">
+                      {z.label}
+                    </span>
+                    <div
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        setActiveZoneOp({
+                          key,
+                          mode: "resize",
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          orig: { ...z },
+                        });
+                      }}
+                      title="Przeciągnij, aby zmienić rozmiar"
+                      className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-sm bg-white/80 border border-slate-400 cursor-nwse-resize flex items-center justify-center"
+                    >
+                      <span className="w-1.5 h-1.5 border-r-2 border-b-2 border-slate-600" />
+                    </div>
+                  </div>
+                );
+              })}
 
               {tables.map((t, idx) => {
                 const defaultX = 8 + (idx % 4) * 22;

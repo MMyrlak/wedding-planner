@@ -76,6 +76,7 @@ def init_db() -> None:
             maps_url TEXT,
             dress_code TEXT,
             welcome_message TEXT,
+            floorplan_zones TEXT,
             theme_color TEXT DEFAULT 'emerald',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
@@ -269,6 +270,7 @@ def init_db() -> None:
         _ensure_column(client, "weddings", "maps_url", "TEXT")
         _ensure_column(client, "weddings", "dress_code", "TEXT")
         _ensure_column(client, "weddings", "welcome_message", "TEXT")
+        _ensure_column(client, "weddings", "floorplan_zones", "TEXT")
         _ensure_column(client, "wedding_tables", "pos_x", "REAL DEFAULT NULL")
         _ensure_column(client, "wedding_tables", "pos_y", "REAL DEFAULT NULL")
         _ensure_column(client, "guests", "list_status", "TEXT DEFAULT 'certain'")

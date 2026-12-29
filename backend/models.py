@@ -86,6 +86,7 @@ class WeddingSettingsBase(BaseModel):
     maps_url: Optional[str] = Field(default=None, max_length=500)
     dress_code: Optional[str] = Field(default=None, max_length=150)
     welcome_message: Optional[str] = Field(default=None, max_length=1000)
+    floorplan_zones: Optional[str] = None
     theme_color: ThemeColor = "emerald"
 
 
@@ -108,6 +109,7 @@ class WeddingSettingsUpdate(BaseModel):
     maps_url: Optional[str] = Field(default=None, max_length=500)
     dress_code: Optional[str] = Field(default=None, max_length=150)
     welcome_message: Optional[str] = Field(default=None, max_length=1000)
+    floorplan_zones: Optional[str] = None
     theme_color: Optional[ThemeColor] = None
 
 

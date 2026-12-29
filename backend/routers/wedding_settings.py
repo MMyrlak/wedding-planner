@@ -180,6 +180,7 @@ def update_wedding_settings(
                 maps_url = ?,
                 dress_code = ?,
                 welcome_message = ?,
+                floorplan_zones = ?,
                 theme_color = ?
             WHERE id = ?
             RETURNING *
@@ -203,6 +204,7 @@ def update_wedding_settings(
                 merged.get("maps_url"),
                 merged.get("dress_code"),
                 merged.get("welcome_message"),
+                merged.get("floorplan_zones"),
                 merged["theme_color"],
                 wid,
             ],
