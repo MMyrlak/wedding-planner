@@ -66,7 +66,66 @@ def create_vendor(
                 vendor.contract_signed,
             ],
         )
-        return row_to_dict(res.rows[0])
+        updated_vendor = row_to_dict(res.rows[0])
+
+        # Automatyczna synchronizacja z powiązaną pozycją budżetową (jeśli istnieje)
+        client.execute(
+            """
+            UPDATE budget_items
+            SET category = ?, item_name = ?, actual_cost = ?
+            WHERE vendor_id = ? AND wedding_id = ?
+            """,
+            [
+                updated_vendor["category"],
+                updated_vendor["name"],
+                updated_vendor["price"],
+                vendor_id,
+                wid,
+            ],
+        )
+
+        return updated_vendor
+
+
+@router.post("/{vendor_id}/sync-budget")
+def sync_vendor_to_budget(
+    vendor_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Tworzy lub aktualizuje powiązaną pozycję w budżecie dla wybranego usługodawcy."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        v_res = client.execute(
+            "SELECT * FROM vendors WHERE id = ? AND wedding_id = ?",
+            [vendor_id, wid],
+        )
+        if not v_res.rows:
+            raise HTTPException(status_code=404, detail="Usługodawca nie istnieje")
+        v = row_to_dict(v_res.rows[0])
+
+        existing = client.execute(
+            "SELECT id FROM budget_items WHERE vendor_id = ? AND wedding_id = ? LIMIT 1",
+            [vendor_id, wid],
+        )
+        if existing.rows:
+            client.execute(
+                """
+                UPDATE budget_items
+                SET category = ?, item_name = ?, actual_cost = ?
+                WHERE id = ? AND wedding_id = ?
+                """,
+                [v["category"], v["name"], v["price"], row_to_dict(existing.rows[0])["id"], wid],
+            )
+            return {"status": "updated"}
+        else:
+            client.execute(
+                """
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                [wid, v["category"], v["name"], v["price"], v["price"], vendor_id],
+            )
+            return {"status": "created"}
 
 
 @router.put("/{vendor_id}", response_model=VendorResponse)
@@ -105,7 +164,66 @@ def update_vendor(
                 wid,
             ],
         )
-        return row_to_dict(res.rows[0])
+        updated_vendor = row_to_dict(res.rows[0])
+
+        # Automatyczna synchronizacja z powiązaną pozycją budżetową (jeśli istnieje)
+        client.execute(
+            """
+            UPDATE budget_items
+            SET category = ?, item_name = ?, actual_cost = ?
+            WHERE vendor_id = ? AND wedding_id = ?
+            """,
+            [
+                updated_vendor["category"],
+                updated_vendor["name"],
+                updated_vendor["price"],
+                vendor_id,
+                wid,
+            ],
+        )
+
+        return updated_vendor
+
+
+@router.post("/{vendor_id}/sync-budget")
+def sync_vendor_to_budget(
+    vendor_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Tworzy lub aktualizuje powiązaną pozycję w budżecie dla wybranego usługodawcy."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        v_res = client.execute(
+            "SELECT * FROM vendors WHERE id = ? AND wedding_id = ?",
+            [vendor_id, wid],
+        )
+        if not v_res.rows:
+            raise HTTPException(status_code=404, detail="Usługodawca nie istnieje")
+        v = row_to_dict(v_res.rows[0])
+
+        existing = client.execute(
+            "SELECT id FROM budget_items WHERE vendor_id = ? AND wedding_id = ? LIMIT 1",
+            [vendor_id, wid],
+        )
+        if existing.rows:
+            client.execute(
+                """
+                UPDATE budget_items
+                SET category = ?, item_name = ?, actual_cost = ?
+                WHERE id = ? AND wedding_id = ?
+                """,
+                [v["category"], v["name"], v["price"], row_to_dict(existing.rows[0])["id"], wid],
+            )
+            return {"status": "updated"}
+        else:
+            client.execute(
+                """
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                [wid, v["category"], v["name"], v["price"], v["price"], vendor_id],
+            )
+            return {"status": "created"}
 
 
 @router.delete("/{vendor_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -231,7 +349,66 @@ def update_vendor_candidate_group(
 
         if not res.rows:
             raise HTTPException(status_code=404, detail="Nie znaleziono grupy")
-        return row_to_dict(res.rows[0])
+        updated_vendor = row_to_dict(res.rows[0])
+
+        # Automatyczna synchronizacja z powiązaną pozycją budżetową (jeśli istnieje)
+        client.execute(
+            """
+            UPDATE budget_items
+            SET category = ?, item_name = ?, actual_cost = ?
+            WHERE vendor_id = ? AND wedding_id = ?
+            """,
+            [
+                updated_vendor["category"],
+                updated_vendor["name"],
+                updated_vendor["price"],
+                vendor_id,
+                wid,
+            ],
+        )
+
+        return updated_vendor
+
+
+@router.post("/{vendor_id}/sync-budget")
+def sync_vendor_to_budget(
+    vendor_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Tworzy lub aktualizuje powiązaną pozycję w budżecie dla wybranego usługodawcy."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        v_res = client.execute(
+            "SELECT * FROM vendors WHERE id = ? AND wedding_id = ?",
+            [vendor_id, wid],
+        )
+        if not v_res.rows:
+            raise HTTPException(status_code=404, detail="Usługodawca nie istnieje")
+        v = row_to_dict(v_res.rows[0])
+
+        existing = client.execute(
+            "SELECT id FROM budget_items WHERE vendor_id = ? AND wedding_id = ? LIMIT 1",
+            [vendor_id, wid],
+        )
+        if existing.rows:
+            client.execute(
+                """
+                UPDATE budget_items
+                SET category = ?, item_name = ?, actual_cost = ?
+                WHERE id = ? AND wedding_id = ?
+                """,
+                [v["category"], v["name"], v["price"], row_to_dict(existing.rows[0])["id"], wid],
+            )
+            return {"status": "updated"}
+        else:
+            client.execute(
+                """
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                [wid, v["category"], v["name"], v["price"], v["price"], vendor_id],
+            )
+            return {"status": "created"}
 
 
 @router.delete("/candidates/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -291,7 +468,66 @@ def create_vendor_candidate(
                 payload.status,
             ],
         )
-        return row_to_dict(res.rows[0])
+        updated_vendor = row_to_dict(res.rows[0])
+
+        # Automatyczna synchronizacja z powiązaną pozycją budżetową (jeśli istnieje)
+        client.execute(
+            """
+            UPDATE budget_items
+            SET category = ?, item_name = ?, actual_cost = ?
+            WHERE vendor_id = ? AND wedding_id = ?
+            """,
+            [
+                updated_vendor["category"],
+                updated_vendor["name"],
+                updated_vendor["price"],
+                vendor_id,
+                wid,
+            ],
+        )
+
+        return updated_vendor
+
+
+@router.post("/{vendor_id}/sync-budget")
+def sync_vendor_to_budget(
+    vendor_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Tworzy lub aktualizuje powiązaną pozycję w budżecie dla wybranego usługodawcy."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        v_res = client.execute(
+            "SELECT * FROM vendors WHERE id = ? AND wedding_id = ?",
+            [vendor_id, wid],
+        )
+        if not v_res.rows:
+            raise HTTPException(status_code=404, detail="Usługodawca nie istnieje")
+        v = row_to_dict(v_res.rows[0])
+
+        existing = client.execute(
+            "SELECT id FROM budget_items WHERE vendor_id = ? AND wedding_id = ? LIMIT 1",
+            [vendor_id, wid],
+        )
+        if existing.rows:
+            client.execute(
+                """
+                UPDATE budget_items
+                SET category = ?, item_name = ?, actual_cost = ?
+                WHERE id = ? AND wedding_id = ?
+                """,
+                [v["category"], v["name"], v["price"], row_to_dict(existing.rows[0])["id"], wid],
+            )
+            return {"status": "updated"}
+        else:
+            client.execute(
+                """
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                [wid, v["category"], v["name"], v["price"], v["price"], vendor_id],
+            )
+            return {"status": "created"}
 
 
 @router.patch("/candidates/{candidate_id}")
@@ -329,7 +565,66 @@ def update_vendor_candidate(
         )
         if not res.rows:
             raise HTTPException(status_code=404, detail="Nie znaleziono usługodawcy")
-        return row_to_dict(res.rows[0])
+        updated_vendor = row_to_dict(res.rows[0])
+
+        # Automatyczna synchronizacja z powiązaną pozycją budżetową (jeśli istnieje)
+        client.execute(
+            """
+            UPDATE budget_items
+            SET category = ?, item_name = ?, actual_cost = ?
+            WHERE vendor_id = ? AND wedding_id = ?
+            """,
+            [
+                updated_vendor["category"],
+                updated_vendor["name"],
+                updated_vendor["price"],
+                vendor_id,
+                wid,
+            ],
+        )
+
+        return updated_vendor
+
+
+@router.post("/{vendor_id}/sync-budget")
+def sync_vendor_to_budget(
+    vendor_id: int,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Tworzy lub aktualizuje powiązaną pozycję w budżecie dla wybranego usługodawcy."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        v_res = client.execute(
+            "SELECT * FROM vendors WHERE id = ? AND wedding_id = ?",
+            [vendor_id, wid],
+        )
+        if not v_res.rows:
+            raise HTTPException(status_code=404, detail="Usługodawca nie istnieje")
+        v = row_to_dict(v_res.rows[0])
+
+        existing = client.execute(
+            "SELECT id FROM budget_items WHERE vendor_id = ? AND wedding_id = ? LIMIT 1",
+            [vendor_id, wid],
+        )
+        if existing.rows:
+            client.execute(
+                """
+                UPDATE budget_items
+                SET category = ?, item_name = ?, actual_cost = ?
+                WHERE id = ? AND wedding_id = ?
+                """,
+                [v["category"], v["name"], v["price"], row_to_dict(existing.rows[0])["id"], wid],
+            )
+            return {"status": "updated"}
+        else:
+            client.execute(
+                """
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                [wid, v["category"], v["name"], v["price"], v["price"], vendor_id],
+            )
+            return {"status": "created"}
 
 
 @router.delete("/candidates/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -374,10 +669,11 @@ def promote_vendor_candidate(
             [candidate_id, wid],
         )
 
-        client.execute(
+        v_ins = client.execute(
             """
             INSERT INTO vendors (wedding_id, category, name, contact_phone, price, contract_signed)
             VALUES (?, ?, ?, ?, ?, ?)
+            RETURNING id
             """,
             [
                 wid,
@@ -388,12 +684,13 @@ def promote_vendor_candidate(
                 1 if payload.contract_signed else 0,
             ],
         )
+        new_vendor_id = row_to_dict(v_ins.rows[0])["id"]
 
         if payload.add_to_budget:
             client.execute(
                 """
-                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid)
-                VALUES (?, ?, ?, ?, ?, 0)
+                INSERT INTO budget_items (wedding_id, category, item_name, estimated_cost, actual_cost, paid, vendor_id)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
                 """,
                 [
                     wid,
@@ -401,6 +698,7 @@ def promote_vendor_candidate(
                     cand["name"],
                     cand.get("offered_price") or 0.0,
                     cand.get("offered_price") or 0.0,
+                    new_vendor_id,
                 ],
             )
 

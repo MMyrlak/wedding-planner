@@ -187,15 +187,69 @@ export const Dashboard = () => {
             </div>
           </div>
           <div className="mt-4">
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2 flex-wrap">
               <span className="text-3xl font-extrabold text-slate-900">
-                {stats.total_physical_guests}
+                {stats.certain_guests ?? stats.total_physical_guests}
               </span>
-              <span className="text-xs font-medium text-slate-400">osób fizycznych</span>
+              <span className="text-xs font-medium text-slate-400">pewnych</span>
+              {(stats.considered_guests || 0) > 0 && (
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  +{stats.considered_guests} rozważanych (razem {stats.total_physical_guests})
+                </span>
+              )}
             </div>
-            <p className="text-xs font-medium text-emerald-700 mt-1 bg-emerald-50 px-2 py-0.5 rounded-md inline-block">
-              {stats.weighted_guest_count.toFixed(1)} talerzyków ({stats.adult_weight} / {stats.child_weight} / {stats.toddler_weight})
+            <p className="text-xs font-medium text-emerald-700 mt-1.5 bg-emerald-50 px-2 py-0.5 rounded-md inline-block">
+              {(stats.certain_weighted_count ?? stats.weighted_guest_count).toFixed(1)} talerzyków
+              {(stats.considered_weighted_count || 0) > 0 &&
+                ` (+${stats.considered_weighted_count.toFixed(1)} rozważ.)`}
             </p>
+            <div className="mt-2 flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
+              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-medium">
+                Pani Młoda: {stats.bride_side_guests ?? 0}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-medium">
+                Pan Młody: {stats.groom_side_guests ?? 0}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                Wspólni: {stats.shared_side_guests ?? 0}
+              </span>
+            </div>
+            {stats.guest_limit > 0 && (
+              <div className="mt-2.5">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-1">
+                  <span>Limit sali: {stats.guest_limit} os.</span>
+                  <span
+                    className={
+                      (stats.certain_guests ?? stats.total_physical_guests) > stats.guest_limit
+                        ? "text-rose-600 font-bold"
+                        : stats.total_physical_guests > stats.guest_limit
+                        ? "text-amber-600 font-bold"
+                        : "text-emerald-700 font-semibold"
+                    }
+                  >
+                    {stats.certain_guests ?? stats.total_physical_guests} / {stats.guest_limit}
+                    {(stats.considered_guests || 0) > 0 && ` (z rozw.: ${stats.total_physical_guests})`}
+                  </span>
+                </div>
+                <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      (stats.certain_guests ?? stats.total_physical_guests) > stats.guest_limit
+                        ? "bg-rose-500"
+                        : "bg-emerald-600"
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        Math.round(
+                          ((stats.certain_guests ?? stats.total_physical_guests) / stats.guest_limit) * 100
+                        ),
+                        100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <Link to="/guests" className="text-emerald-700 font-semibold hover:underline flex items-center gap-1">
@@ -274,6 +328,11 @@ export const Dashboard = () => {
             <Link to="/tables" className="text-emerald-700 font-semibold hover:underline flex items-center gap-1">
               Plan rozmieszczenia <ArrowRight className="w-3 h-3" />
             </Link>
+            {stats.table_conflicts_count > 0 && (
+              <Link to="/tables" className="text-rose-600 font-bold hover:underline">
+                Konflikty: {stats.table_conflicts_count}
+              </Link>
+            )}
           </div>
         </div>
 

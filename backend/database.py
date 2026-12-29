@@ -70,6 +70,7 @@ def init_db() -> None:
             plate_price REAL DEFAULT 350.0,
             afterparty_price REAL DEFAULT 120.0,
             hotel_price REAL DEFAULT 150.0,
+            guest_limit INTEGER DEFAULT NULL,
             theme_color TEXT DEFAULT 'emerald',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
@@ -117,7 +118,13 @@ def init_db() -> None:
             seating_notes TEXT,
             rsvp_group_id TEXT,
             rsvp_token TEXT UNIQUE,
-            invite_sent INTEGER DEFAULT 0
+            invite_sent INTEGER DEFAULT 0,
+            list_status TEXT DEFAULT 'certain',
+            allow_plus_one INTEGER DEFAULT 0,
+            is_plus_one INTEGER DEFAULT 0,
+            plus_one_for_id INTEGER REFERENCES guests(id) ON DELETE CASCADE,
+            allergies_notes TEXT,
+            guest_side TEXT DEFAULT 'shared'
         );
         """,
         """
@@ -128,7 +135,8 @@ def init_db() -> None:
             item_name TEXT NOT NULL,
             estimated_cost REAL DEFAULT 0.0,
             actual_cost REAL DEFAULT 0.0,
-            paid INTEGER DEFAULT 0
+            paid INTEGER DEFAULT 0,
+            vendor_id INTEGER REFERENCES vendors(id) ON DELETE SET NULL
         );
         """,
         """
@@ -245,6 +253,16 @@ def init_db() -> None:
         _ensure_column(client, "guests", "transport_pickup", "TEXT")
         _ensure_column(client, "guests", "transport_return_time", "TEXT")
         _ensure_column(client, "guests", "seating_notes", "TEXT")
+
+        # Migracje Fazy 3 (Pewny/Rozważany, +1, Alergie, Limity, Sync Budżetu)
+        _ensure_column(client, "weddings", "guest_limit", "INTEGER DEFAULT NULL")
+        _ensure_column(client, "guests", "list_status", "TEXT DEFAULT 'certain'")
+        _ensure_column(client, "guests", "allow_plus_one", "INTEGER DEFAULT 0")
+        _ensure_column(client, "guests", "is_plus_one", "INTEGER DEFAULT 0")
+        _ensure_column(client, "guests", "plus_one_for_id", "INTEGER REFERENCES guests(id) ON DELETE CASCADE")
+        _ensure_column(client, "guests", "allergies_notes", "TEXT")
+        _ensure_column(client, "guests", "guest_side", "TEXT DEFAULT 'shared'")
+        _ensure_column(client, "budget_items", "vendor_id", "INTEGER REFERENCES vendors(id) ON DELETE SET NULL")
 
         # Zapewnienie domyślnego rekordu wesela
         wed_res = client.execute("SELECT id FROM weddings ORDER BY id ASC LIMIT 1")

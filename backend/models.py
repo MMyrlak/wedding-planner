@@ -80,6 +80,7 @@ class WeddingSettingsBase(BaseModel):
     plate_price: float = Field(default=350.0, ge=0.0)
     afterparty_price: float = Field(default=120.0, ge=0.0)
     hotel_price: float = Field(default=150.0, ge=0.0)
+    guest_limit: Optional[int] = Field(default=None, ge=1)
     theme_color: ThemeColor = "emerald"
 
 
@@ -96,6 +97,7 @@ class WeddingSettingsUpdate(BaseModel):
     plate_price: Optional[float] = Field(default=None, ge=0.0)
     afterparty_price: Optional[float] = Field(default=None, ge=0.0)
     hotel_price: Optional[float] = Field(default=None, ge=0.0)
+    guest_limit: Optional[int] = Field(default=None, ge=1)
     theme_color: Optional[ThemeColor] = None
 
 
@@ -191,6 +193,8 @@ class WeddingTableResponse(WeddingTableBase):
 AgeCategory = Literal["adult", "child", "toddler"]
 RSVPStatus = Literal["confirmed", "declined", "pending"]
 AccommodationPayer = Literal["couple", "guest"]
+ListStatus = Literal["certain", "considered"]
+GuestSide = Literal["bride", "groom", "shared"]
 
 
 class GuestBase(BaseModel):
@@ -212,6 +216,12 @@ class GuestBase(BaseModel):
     rsvp_group_id: Optional[str] = None
     rsvp_token: Optional[str] = None
     invite_sent: int = Field(default=0, ge=0, le=1)
+    list_status: ListStatus = "certain"
+    allow_plus_one: int = Field(default=0, ge=0, le=1)
+    is_plus_one: int = Field(default=0, ge=0, le=1)
+    plus_one_for_id: Optional[int] = None
+    allergies_notes: Optional[str] = Field(default=None, max_length=500)
+    guest_side: GuestSide = "shared"
 
 
 class GuestCreate(GuestBase):
@@ -237,6 +247,12 @@ class GuestUpdate(BaseModel):
     rsvp_group_id: Optional[str] = None
     rsvp_token: Optional[str] = None
     invite_sent: Optional[int] = Field(default=None, ge=0, le=1)
+    list_status: Optional[ListStatus] = None
+    allow_plus_one: Optional[int] = Field(default=None, ge=0, le=1)
+    is_plus_one: Optional[int] = Field(default=None, ge=0, le=1)
+    plus_one_for_id: Optional[int] = None
+    allergies_notes: Optional[str] = Field(default=None, max_length=500)
+    guest_side: Optional[GuestSide] = None
 
 
 class GuestAssignTable(BaseModel):
@@ -249,14 +265,34 @@ class GuestResponse(GuestBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class GuestGroupMemberCreate(BaseModel):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    age_category: AgeCategory = "adult"
+    diet: str = "standard"
+    needs_hotel: int = Field(default=0, ge=0, le=1)
+
+
+class GuestGroupCreate(BaseModel):
+    rsvp_group_id: Optional[str] = None
+    invitation_salutation: Optional[str] = Field(default=None, max_length=250)
+    guest_side: GuestSide = "shared"
+    list_status: ListStatus = "certain"
+    invite_sent: int = Field(default=0, ge=0, le=1)
+    members: List[GuestGroupMemberCreate] = Field(min_length=1)
+
+
 class PublicGuestRSVPUpdate(BaseModel):
     id: int
+    first_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    last_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     rsvp_status: RSVPStatus
     diet: str
     needs_hotel: int = Field(ge=0, le=1)
     needs_transport: Optional[int] = Field(default=None, ge=0, le=1)
     transport_pickup: Optional[str] = None
     transport_return_time: Optional[str] = None
+    allergies_notes: Optional[str] = Field(default=None, max_length=500)
 
 
 class PublicRSVPSubmit(BaseModel):
@@ -356,6 +392,7 @@ class BudgetItemBase(BaseModel):
     estimated_cost: float = Field(default=0.0, ge=0.0)
     actual_cost: float = Field(default=0.0, ge=0.0)
     paid: int = Field(default=0, ge=0, le=1)
+    vendor_id: Optional[int] = None
 
 
 class BudgetItemCreate(BudgetItemBase):
@@ -516,7 +553,16 @@ class DashboardStats(BaseModel):
     wedding_name: str
     wedding_date: Optional[str] = None
     total_physical_guests: int
+    certain_guests: int = 0
+    considered_guests: int = 0
     weighted_guest_count: float
+    certain_weighted_count: float = 0.0
+    considered_weighted_count: float = 0.0
+    guest_limit: Optional[int] = None
+    table_conflicts_count: int = 0
+    bride_side_guests: int = 0
+    groom_side_guests: int = 0
+    shared_side_guests: int = 0
     confirmed_guests: int
     declined_guests: int
     pending_guests: int

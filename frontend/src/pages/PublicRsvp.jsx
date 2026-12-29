@@ -53,12 +53,15 @@ export const PublicRsvp = () => {
     const payload = {
       guests: guests.map((g) => ({
         id: g.id,
+        first_name: g.first_name?.trim() || undefined,
+        last_name: g.last_name?.trim() || undefined,
         rsvp_status: g.rsvp_status,
         diet: g.diet || "standard",
         needs_hotel: g.needs_hotel || 0,
         needs_transport: g.needs_transport || 0,
         transport_pickup: g.needs_transport === 1 ? (g.transport_pickup || "").trim() || null : null,
         transport_return_time: g.needs_transport === 1 ? (g.transport_return_time || "").trim() || null : null,
+        allergies_notes: (g.allergies_notes || "").trim() || null,
       })),
     };
 
@@ -139,9 +142,16 @@ export const PublicRsvp = () => {
               className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <span className="font-bold text-slate-900 text-base">
-                  {g.first_name} {g.last_name}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-900 text-base">
+                    {g.first_name} {g.last_name}
+                  </span>
+                  {g.is_plus_one === 1 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Osoba towarzysząca (+1)
+                    </span>
+                  )}
+                </div>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
                   {g.age_category === "adult" && "Osoba dorosła"}
                   {g.age_category === "child" && "Dziecko"}
@@ -151,7 +161,7 @@ export const PublicRsvp = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                  Czy będziesz z nami?
+                  {g.is_plus_one === 1 ? "Osoba towarzysząca (+1)" : "Czy będziesz z nami?"}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
@@ -164,7 +174,7 @@ export const PublicRsvp = () => {
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Będę obecny(a)</span>
+                    <span>{g.is_plus_one === 1 ? "Z osobą towarzyszącą" : "Będę obecny(a)"}</span>
                   </button>
 
                   <button
@@ -177,13 +187,41 @@ export const PublicRsvp = () => {
                     }`}
                   >
                     <XCircle className="w-4 h-4 text-rose-600" />
-                    <span>Niestety nie</span>
+                    <span>{g.is_plus_one === 1 ? "Bez osoby towarzyszącej" : "Niestety nie"}</span>
                   </button>
                 </div>
               </div>
 
               {g.rsvp_status === "confirmed" && (
                 <div className="pt-3 border-t border-slate-100 space-y-3">
+                  {g.is_plus_one === 1 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/50 p-3 rounded-xl border border-indigo-100">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
+                          Imię osoby towarzyszącej
+                        </label>
+                        <input
+                          type="text"
+                          value={g.first_name === "Osoba towarzysząca" ? "" : g.first_name}
+                          onChange={(e) => handleGuestChange(g.id, "first_name", e.target.value)}
+                          placeholder="Wpisz imię..."
+                          className="w-full text-sm py-1.5 px-2.5 bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
+                          Nazwisko osoby towarzyszącej
+                        </label>
+                        <input
+                          type="text"
+                          value={g.last_name || ""}
+                          onChange={(e) => handleGuestChange(g.id, "last_name", e.target.value)}
+                          placeholder="Wpisz nazwisko..."
+                          className="w-full text-sm py-1.5 px-2.5 bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                       <Utensils className="w-3.5 h-3.5 text-slate-500" />
@@ -270,6 +308,19 @@ export const PublicRsvp = () => {
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Alergie pokarmowe / Notatka dla Pary Młodej
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={g.allergies_notes || ""}
+                      onChange={(e) => handleGuestChange(g.id, "allergies_notes", e.target.value)}
+                      placeholder="np. uczulenie na orzechy, laktozę, krzesełko dla dziecka..."
+                      className="w-full text-xs py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
                   </div>
                 </div>
               )}

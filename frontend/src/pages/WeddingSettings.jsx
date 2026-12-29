@@ -40,6 +40,7 @@ export const WeddingSettings = () => {
     plate_price: 350,
     afterparty_price: 120,
     hotel_price: 150,
+    guest_limit: "",
     theme_color: "emerald",
   });
 
@@ -78,6 +79,7 @@ export const WeddingSettings = () => {
         ...settingsRes.data,
         wedding_date: settingsRes.data.wedding_date || "",
         venue_name: settingsRes.data.venue_name || "",
+        guest_limit: settingsRes.data.guest_limit ?? "",
       });
       if (settingsRes.data.theme_color) {
         setThemeColor(settingsRes.data.theme_color);
@@ -120,6 +122,7 @@ export const WeddingSettings = () => {
         plate_price: parseFloat(settings.plate_price) || 0,
         afterparty_price: parseFloat(settings.afterparty_price) || 0,
         hotel_price: parseFloat(settings.hotel_price) || 0,
+        guest_limit: settings.guest_limit ? parseInt(settings.guest_limit, 10) : null,
         theme_color: settings.theme_color,
       };
 
@@ -128,6 +131,7 @@ export const WeddingSettings = () => {
         ...res.data,
         wedding_date: res.data.wedding_date || "",
         venue_name: res.data.venue_name || "",
+        guest_limit: res.data.guest_limit ?? "",
       });
       setThemeColor(res.data.theme_color);
       setSaveSuccess(true);
@@ -335,6 +339,25 @@ export const WeddingSettings = () => {
                   placeholder="np. Sala Biały Dom, Paniówki"
                   className="w-full text-sm px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Limit gości na sali (opcjonalny)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={settings.guest_limit}
+                  onChange={(e) =>
+                    setSettings({ ...settings, guest_limit: e.target.value })
+                  }
+                  placeholder="np. 120"
+                  className="w-full text-sm px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  Wyświetla pasek limitu i ostrzeżenia na Pulpicie Głównym.
+                </span>
               </div>
             </div>
           </div>

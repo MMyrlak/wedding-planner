@@ -11,6 +11,7 @@ import {
   X,
   Filter,
   Scale,
+  Wallet,
 } from "lucide-react";
 import api from "../api/client";
 import VendorCandidatesSection from "../components/VendorCandidatesSection";
@@ -93,6 +94,19 @@ export const Vendors = () => {
       );
     } catch (err) {
       alert("Błąd podczas aktualizacji statusu umowy.");
+    }
+  };
+
+  const handleSyncToBudget = async (vendor) => {
+    try {
+      const res = await api.post(`/vendors/${vendor.id}/sync-budget`);
+      alert(
+        res.data.status === "created"
+          ? `Dodano "${vendor.name}" do Kalkulatora Budżetu.`
+          : `Zaktualizowano kwotę i dane "${vendor.name}" w Kalkulatorze Budżetu.`
+      );
+    } catch (err) {
+      alert("Nie udało się zsynchronizować z budżetem.");
     }
   };
 
@@ -378,6 +392,13 @@ export const Vendors = () => {
                   </div>
 
                   <div className="inline-flex items-center gap-1">
+                    <button
+                      onClick={() => handleSyncToBudget(vendor)}
+                      className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors"
+                      title="Synchronizuj z budżetem"
+                    >
+                      <Wallet className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       onClick={() => handleOpenEditModal(vendor)}
                       className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-50 rounded-lg transition-colors"

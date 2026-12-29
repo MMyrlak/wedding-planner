@@ -96,29 +96,52 @@ def get_dashboard_stats(current_user: UserResponse = Depends(get_current_user)):
         plate_price = float(wed.get("plate_price") if wed.get("plate_price") is not None else 350.0)
         afterparty_price = float(wed.get("afterparty_price") if wed.get("afterparty_price") is not None else 120.0)
         hotel_price = float(wed.get("hotel_price") if wed.get("hotel_price") is not None else 150.0)
+        guest_limit = wed.get("guest_limit")
 
         guests_res = client.execute(
             """
             SELECT 
                 COUNT(*) as total_physical,
+                SUM(CASE WHEN COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as certain_guests,
+                SUM(CASE WHEN list_status = 'considered' THEN 1 ELSE 0 END) as considered_guests,
                 SUM(CASE WHEN age_category = 'adult' THEN ?
                          WHEN age_category = 'child' THEN ?
                          ELSE ? END) as weighted_count,
-                SUM(CASE WHEN rsvp_status != 'declined' THEN
+                SUM(CASE WHEN COALESCE(list_status, 'certain') != 'considered' THEN
+                        (CASE WHEN age_category = 'adult' THEN ?
+                              WHEN age_category = 'child' THEN ?
+                              ELSE ? END)
+                    ELSE 0.0 END) as certain_weighted_count,
+                SUM(CASE WHEN list_status = 'considered' THEN
+                        (CASE WHEN age_category = 'adult' THEN ?
+                              WHEN age_category = 'child' THEN ?
+                              ELSE ? END)
+                    ELSE 0.0 END) as considered_weighted_count,
+                SUM(CASE WHEN rsvp_status != 'declined' AND COALESCE(list_status, 'certain') != 'considered' THEN
                         (CASE WHEN age_category = 'adult' THEN ?
                               WHEN age_category = 'child' THEN ?
                               ELSE ? END)
                     ELSE 0.0 END) as active_weighted_count,
-                SUM(CASE WHEN rsvp_status = 'confirmed' THEN 1 ELSE 0 END) as confirmed,
-                SUM(CASE WHEN rsvp_status = 'declined' THEN 1 ELSE 0 END) as declined,
-                SUM(CASE WHEN rsvp_status = 'pending' THEN 1 ELSE 0 END) as pending,
-                SUM(CASE WHEN needs_hotel = 1 AND rsvp_status != 'declined' THEN 1 ELSE 0 END) as hotel_guests,
-                SUM(CASE WHEN needs_transport = 1 AND rsvp_status != 'declined' THEN 1 ELSE 0 END) as transport_guests,
-                SUM(CASE WHEN table_id IS NOT NULL THEN 1 ELSE 0 END) as assigned_seats
+                SUM(CASE WHEN rsvp_status = 'confirmed' AND COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as confirmed,
+                SUM(CASE WHEN rsvp_status = 'declined' AND COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as declined,
+                SUM(CASE WHEN rsvp_status = 'pending' AND COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as pending,
+                SUM(CASE WHEN needs_hotel = 1 AND rsvp_status != 'declined' AND COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as hotel_guests,
+                SUM(CASE WHEN needs_transport = 1 AND rsvp_status != 'declined' AND COALESCE(list_status, 'certain') != 'considered' THEN 1 ELSE 0 END) as transport_guests,
+                SUM(CASE WHEN table_id IS NOT NULL THEN 1 ELSE 0 END) as assigned_seats,
+                SUM(CASE WHEN table_id IS NOT NULL AND (rsvp_status = 'declined' OR list_status = 'considered') THEN 1 ELSE 0 END) as table_conflicts,
+                SUM(CASE WHEN COALESCE(list_status, 'certain') != 'considered' AND guest_side = 'bride' THEN 1 ELSE 0 END) as bride_side,
+                SUM(CASE WHEN COALESCE(list_status, 'certain') != 'considered' AND guest_side = 'groom' THEN 1 ELSE 0 END) as groom_side,
+                SUM(CASE WHEN COALESCE(list_status, 'certain') != 'considered' AND COALESCE(guest_side, 'shared') = 'shared' THEN 1 ELSE 0 END) as shared_side
             FROM guests
             WHERE wedding_id = ?
             """,
             [
+                adult_weight,
+                child_weight,
+                toddler_weight,
+                adult_weight,
+                child_weight,
+                toddler_weight,
                 adult_weight,
                 child_weight,
                 toddler_weight,
@@ -131,7 +154,11 @@ def get_dashboard_stats(current_user: UserResponse = Depends(get_current_user)):
         g_row = row_to_dict(guests_res.rows[0])
 
         total_physical_guests = g_row["total_physical"] or 0
+        certain_guests = g_row["certain_guests"] or 0
+        considered_guests = g_row["considered_guests"] or 0
         weighted_guest_count = float(g_row["weighted_count"] or 0.0)
+        certain_weighted_count = float(g_row["certain_weighted_count"] or 0.0)
+        considered_weighted_count = float(g_row["considered_weighted_count"] or 0.0)
         active_weighted_count = float(g_row["active_weighted_count"] or 0.0)
         confirmed_guests = g_row["confirmed"] or 0
         declined_guests = g_row["declined"] or 0
@@ -139,6 +166,10 @@ def get_dashboard_stats(current_user: UserResponse = Depends(get_current_user)):
         hotel_guests_count = g_row["hotel_guests"] or 0
         transport_guests_count = g_row["transport_guests"] or 0
         assigned_seats = g_row["assigned_seats"] or 0
+        table_conflicts_count = g_row["table_conflicts"] or 0
+        bride_side_guests = g_row["bride_side"] or 0
+        groom_side_guests = g_row["groom_side"] or 0
+        shared_side_guests = g_row["shared_side"] or 0
 
         tables_res = client.execute(
             "SELECT COALESCE(SUM(capacity), 0) as total_capacity FROM wedding_tables WHERE wedding_id = ?",
@@ -218,7 +249,16 @@ def get_dashboard_stats(current_user: UserResponse = Depends(get_current_user)):
             wedding_name=wedding_name,
             wedding_date=wedding_date,
             total_physical_guests=total_physical_guests,
+            certain_guests=certain_guests,
+            considered_guests=considered_guests,
             weighted_guest_count=weighted_guest_count,
+            certain_weighted_count=certain_weighted_count,
+            considered_weighted_count=considered_weighted_count,
+            guest_limit=guest_limit,
+            table_conflicts_count=table_conflicts_count,
+            bride_side_guests=bride_side_guests,
+            groom_side_guests=groom_side_guests,
+            shared_side_guests=shared_side_guests,
             confirmed_guests=confirmed_guests,
             declined_guests=declined_guests,
             pending_guests=pending_guests,

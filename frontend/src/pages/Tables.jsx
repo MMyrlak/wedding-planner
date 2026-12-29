@@ -20,6 +20,7 @@ import {
   X,
   Search,
   MessageSquareWarning,
+  Download,
 } from "lucide-react";
 import api from "../api/client";
 
@@ -192,6 +193,35 @@ export const Tables = () => {
         .includes(searchUnassigned.toLowerCase())
   );
 
+  const conflictGuests = guests.filter(
+    (g) => g.table_id !== null && (g.rsvp_status === "declined" || g.list_status === "considered")
+  );
+
+  const handleCleanupConflicts = async () => {
+    try {
+      const res = await api.post("/tables/cleanup-conflicts");
+      alert(`Usunięto ze stołów ${res.data.unassigned_count} gości (odmowa lub lista rozważanych).`);
+      fetchData();
+    } catch (err) {
+      alert("Nie udało się wyczyścić konfliktów.");
+    }
+  };
+
+  const handleExportTablesPdf = async () => {
+    try {
+      const response = await api.get("/tables/export/pdf", { responseType: "blob" });
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", "Plan_Stolow.pdf");
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      alert("Nie udało się wyeksportować planu stołów do PDF.");
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Pasek nagłówkowy */}
@@ -205,19 +235,47 @@ export const Tables = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAddModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-semibold shadow-sm transition-colors self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Dodaj Nowy Stół</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={handleExportTablesPdf}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Download className="w-4 h-4 text-slate-500" />
+            <span>Eksportuj PDF</span>
+          </button>
+
+          <button
+            onClick={handleOpenAddModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-semibold shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Dodaj Nowy Stół</span>
+          </button>
+        </div>
       </div>
 
       {error && (
         <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-100 rounded-xl text-rose-700 dark:text-rose-300 text-sm flex items-center gap-2">
           <AlertCircle className="w-5 h-5 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {conflictGuests.length > 0 && (
+        <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-amber-900 dark:text-amber-200 text-xs sm:text-sm">
+            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>
+              <strong>Uwaga ({conflictGuests.length}):</strong> Przy stołach znajdują się goście ze statusem <em>Odmowa</em> lub <em>Rozważany</em>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCleanupConflicts}
+            className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold transition-colors shrink-0 self-start sm:self-auto"
+          >
+            Usuń ze stołów ({conflictGuests.length})
+          </button>
         </div>
       )}
 
@@ -447,6 +505,10 @@ export const Tables = () => {
                                       className={`p-2 bg-slate-50/80 border rounded-lg shadow-2xs select-none transition-all text-xs ${
                                         dragSnapshot.isDragging
                                           ? "border-emerald-500 bg-white shadow-md ring-2 ring-emerald-500/20"
+                                          : guest.rsvp_status === "declined"
+                                          ? "border-rose-300 bg-rose-50/50"
+                                          : guest.list_status === "considered"
+                                          ? "border-amber-300 bg-amber-50/40"
                                           : guest.seating_notes
                                           ? "border-amber-300 dark:border-amber-700"
                                           : "border-slate-100 hover:border-slate-200"
@@ -458,6 +520,16 @@ export const Tables = () => {
                                           <span className="font-semibold text-slate-800 truncate">
                                             {guest.first_name} {guest.last_name}
                                           </span>
+                                          {guest.rsvp_status === "declined" && (
+                                            <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-rose-100 text-rose-700 shrink-0">
+                                              Odmowa
+                                            </span>
+                                          )}
+                                          {guest.list_status === "considered" && (
+                                            <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-100 text-amber-800 shrink-0">
+                                              Rozważany
+                                            </span>
+                                          )}
                                         </div>
 
                                         <div className="flex items-center gap-1 shrink-0">

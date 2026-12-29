@@ -152,7 +152,7 @@ def _build_catering_data(client, wid: int) -> CateringReportSummary:
         """
         SELECT id, table_id, first_name, last_name, age_category, rsvp_status, diet
         FROM guests
-        WHERE wedding_id = ? AND rsvp_status != 'declined'
+        WHERE wedding_id = ? AND rsvp_status != 'declined' AND COALESCE(list_status, 'certain') != 'considered'
         ORDER BY table_id ASC, last_name ASC
         """,
         [wid],
@@ -391,7 +391,7 @@ def _build_hotel_data(client, wid: int) -> HotelReportSummary:
         SELECT id, first_name, last_name, age_category, rsvp_status, rsvp_group_id,
                room_number, nights_count, accommodation_payer
         FROM guests
-        WHERE wedding_id = ? AND needs_hotel = 1 AND rsvp_status != 'declined'
+        WHERE wedding_id = ? AND needs_hotel = 1 AND rsvp_status != 'declined' AND COALESCE(list_status, 'certain') != 'considered'
         ORDER BY COALESCE(room_number, 'ZZZ') ASC, rsvp_group_id ASC, last_name ASC
         """,
         [wid],
@@ -570,7 +570,7 @@ def _build_invitations_list(client, wid: int, base_url: str) -> List[InvitationP
         SELECT id, first_name, last_name, age_category, invitation_salutation,
                rsvp_group_id, rsvp_token, invite_sent
         FROM guests
-        WHERE wedding_id = ?
+        WHERE wedding_id = ? AND COALESCE(list_status, 'certain') != 'considered'
         ORDER BY COALESCE(rsvp_group_id, CAST(id AS TEXT)) ASC, id ASC
         """,
         [wid],
@@ -755,7 +755,7 @@ def _build_place_cards_list(client, wid: int) -> List[PlaceCardPreviewItem]:
                t.name as table_name
         FROM guests g
         LEFT JOIN wedding_tables t ON g.table_id = t.id
-        WHERE g.wedding_id = ? AND g.rsvp_status = 'confirmed'
+        WHERE g.wedding_id = ? AND g.rsvp_status = 'confirmed' AND COALESCE(g.list_status, 'certain') != 'considered'
         ORDER BY COALESCE(t.name, 'ZZZ') ASC, g.last_name ASC, g.first_name ASC
         """,
         [wid],
@@ -860,7 +860,7 @@ def _build_transport_data(client, wid: int) -> TransportReportSummary:
                t.name as table_name
         FROM guests g
         LEFT JOIN wedding_tables t ON g.table_id = t.id
-        WHERE g.wedding_id = ? AND g.needs_transport = 1 AND g.rsvp_status != 'declined'
+        WHERE g.wedding_id = ? AND g.needs_transport = 1 AND g.rsvp_status != 'declined' AND COALESCE(g.list_status, 'certain') != 'considered'
         ORDER BY COALESCE(g.transport_pickup, 'ZZZ') ASC,
                  COALESCE(g.transport_return_time, 'ZZZ') ASC,
                  g.last_name ASC

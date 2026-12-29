@@ -11,6 +11,7 @@ from database import get_db, row_to_dict, rows_to_dicts
 from models import (
     GuestAssignTable,
     GuestCreate,
+    GuestGroupCreate,
     GuestResponse,
     GuestUpdate,
     PublicRSVPSubmit,
@@ -24,6 +25,50 @@ router = APIRouter(prefix="/guests", tags=["Guests"])
 class BulkInviteUpdate(BaseModel):
     guest_ids: List[int]
     invite_sent: int = 1
+
+
+class BulkListStatusUpdate(BaseModel):
+    guest_ids: List[int]
+    list_status: str = "certain"
+
+
+def _ensure_plus_one_companion(client, wid: int, main_guest: dict) -> None:
+    """Tworzy powiązany rekord osoby towarzyszącej (+1), jeśli jeszcze nie istnieje."""
+    if not main_guest or main_guest.get("is_plus_one") == 1:
+        return
+    existing = client.execute(
+        "SELECT id FROM guests WHERE plus_one_for_id = ? AND wedding_id = ? LIMIT 1",
+        [main_guest["id"], wid],
+    )
+    if existing.rows:
+        return
+    client.execute(
+        """
+        INSERT INTO guests (
+            wedding_id, first_name, last_name, age_category, rsvp_status, diet,
+            needs_hotel, nights_count, accommodation_payer, needs_transport,
+            rsvp_group_id, rsvp_token, invite_sent, list_status,
+            allow_plus_one, is_plus_one, plus_one_for_id
+        ) VALUES (?, ?, ?, 'adult', ?, 'standard', 0, 1, 'couple', 0, ?, ?, ?, ?, 0, 1, ?)
+        """,
+        [
+            wid,
+            "Osoba towarzysząca",
+            main_guest.get("last_name") or "",
+            main_guest.get("rsvp_status") or "pending",
+            main_guest.get("rsvp_group_id"),
+            secrets.token_urlsafe(10),
+            main_guest.get("invite_sent") or 0,
+            main_guest.get("list_status") or "certain",
+            main_guest["id"],
+        ],
+    )
+    # Upewnij się, że guest_side pasuje do głównego gościa
+    if main_guest.get("guest_side"):
+        client.execute(
+            "UPDATE guests SET guest_side = ? WHERE plus_one_for_id = ? AND wedding_id = ?",
+            [main_guest["guest_side"], main_guest["id"], wid],
+        )
 
 
 # ==========================================
@@ -94,17 +139,17 @@ def submit_public_rsvp(token: str, payload: PublicRSVPSubmit):
         if group_id:
             if wedding_id is not None:
                 allowed_res = client.execute(
-                    "SELECT id, needs_transport, transport_pickup, transport_return_time FROM guests WHERE rsvp_group_id = ? AND wedding_id = ?",
+                    "SELECT id, first_name, last_name, needs_transport, transport_pickup, transport_return_time, allergies_notes FROM guests WHERE rsvp_group_id = ? AND wedding_id = ?",
                     [group_id, wedding_id],
                 )
             else:
                 allowed_res = client.execute(
-                    "SELECT id, needs_transport, transport_pickup, transport_return_time FROM guests WHERE rsvp_group_id = ?",
+                    "SELECT id, first_name, last_name, needs_transport, transport_pickup, transport_return_time, allergies_notes FROM guests WHERE rsvp_group_id = ?",
                     [group_id],
                 )
         else:
             allowed_res = client.execute(
-                "SELECT id, needs_transport, transport_pickup, transport_return_time FROM guests WHERE id = ?",
+                "SELECT id, first_name, last_name, needs_transport, transport_pickup, transport_return_time, allergies_notes FROM guests WHERE id = ?",
                 [row["id"]],
             )
 
@@ -118,18 +163,22 @@ def submit_public_rsvp(token: str, payload: PublicRSVPSubmit):
                 )
 
             existing_g = allowed_map[item.id]
+            first_name = item.first_name.strip() if item.first_name else existing_g.get("first_name")
+            last_name = item.last_name.strip() if item.last_name else existing_g.get("last_name")
             needs_tr = item.needs_transport if item.needs_transport is not None else (existing_g.get("needs_transport") or 0)
             tr_pickup = item.transport_pickup if item.transport_pickup is not None else existing_g.get("transport_pickup")
             tr_return = item.transport_return_time if item.transport_return_time is not None else existing_g.get("transport_return_time")
+            allergies = item.allergies_notes.strip() if item.allergies_notes is not None else existing_g.get("allergies_notes")
 
             client.execute(
                 """
                 UPDATE guests
-                SET rsvp_status = ?, diet = ?, needs_hotel = ?,
-                    needs_transport = ?, transport_pickup = ?, transport_return_time = ?
+                SET first_name = ?, last_name = ?, rsvp_status = ?, diet = ?, needs_hotel = ?,
+                    needs_transport = ?, transport_pickup = ?, transport_return_time = ?,
+                    allergies_notes = ?
                 WHERE id = ?
                 """,
-                [item.rsvp_status, item.diet, item.needs_hotel, needs_tr, tr_pickup, tr_return, item.id],
+                [first_name, last_name, item.rsvp_status, item.diet, item.needs_hotel, needs_tr, tr_pickup, tr_return, allergies, item.id],
             )
 
         if group_id:
@@ -159,6 +208,8 @@ def submit_public_rsvp(token: str, payload: PublicRSVPSubmit):
 @router.get("", response_model=List[GuestResponse])
 def get_guests(
     rsvp_status: Optional[str] = Query(None),
+    list_status: Optional[str] = Query(None),
+    guest_side: Optional[str] = Query(None),
     table_id: Optional[str] = Query(None),
     diet: Optional[str] = Query(None),
     needs_hotel: Optional[int] = Query(None),
@@ -174,6 +225,14 @@ def get_guests(
         if rsvp_status:
             query += " AND rsvp_status = ?"
             params.append(rsvp_status)
+
+        if list_status:
+            query += " AND COALESCE(list_status, 'certain') = ?"
+            params.append(list_status)
+
+        if guest_side:
+            query += " AND COALESCE(guest_side, 'shared') = ?"
+            params.append(guest_side)
 
         if table_id:
             if table_id.lower() == "unassigned":
@@ -244,8 +303,9 @@ def create_guest(
                 rsvp_status, diet, needs_hotel, room_number, nights_count,
                 accommodation_payer, invitation_salutation, needs_transport,
                 transport_pickup, transport_return_time, seating_notes,
-                rsvp_group_id, rsvp_token, invite_sent
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                rsvp_group_id, rsvp_token, invite_sent,
+                list_status, allow_plus_one, is_plus_one, plus_one_for_id, allergies_notes, guest_side
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING *
             """,
             [
@@ -268,9 +328,59 @@ def create_guest(
                 group_id,
                 token,
                 guest.invite_sent,
+                guest.list_status or "certain",
+                guest.allow_plus_one,
+                guest.is_plus_one,
+                guest.plus_one_for_id,
+                guest.allergies_notes.strip() if guest.allergies_notes else None,
+                guest.guest_side or "shared",
             ],
         )
-        return row_to_dict(res.rows[0])
+        created = row_to_dict(res.rows[0])
+        if guest.allow_plus_one == 1 and guest.is_plus_one == 0:
+            _ensure_plus_one_companion(client, wid, created)
+        return created
+
+
+@router.post("/group", response_model=List[GuestResponse], status_code=status.HTTP_201_CREATED)
+def create_guest_group(
+    payload: GuestGroupCreate,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Dodaje całą rodzinę / parę jednym formularzem pod wspólnym rsvp_group_id."""
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        group_id = (payload.rsvp_group_id or "").strip() or secrets.token_hex(4)
+        salutation = payload.invitation_salutation.strip() if payload.invitation_salutation else None
+        created_rows = []
+        for m in payload.members:
+            token = secrets.token_urlsafe(10)
+            res = client.execute(
+                """
+                INSERT INTO guests (
+                    wedding_id, first_name, last_name, age_category, rsvp_status,
+                    diet, needs_hotel, invitation_salutation, rsvp_group_id,
+                    rsvp_token, invite_sent, list_status, guest_side
+                ) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING *
+                """,
+                [
+                    wid,
+                    m.first_name.strip(),
+                    m.last_name.strip(),
+                    m.age_category,
+                    m.diet.strip() or "standard",
+                    m.needs_hotel,
+                    salutation,
+                    group_id,
+                    token,
+                    payload.invite_sent,
+                    payload.list_status,
+                    payload.guest_side,
+                ],
+            )
+            created_rows.append(row_to_dict(res.rows[0]))
+        return created_rows
 
 
 @router.get("/export/xlsx")
@@ -443,6 +553,27 @@ def bulk_update_invites(
         return {"updated": len(payload.guest_ids), "invite_sent": payload.invite_sent}
 
 
+@router.patch("/bulk/list-status")
+def bulk_update_list_status(
+    payload: BulkListStatusUpdate,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    if not payload.guest_ids:
+        return {"updated": 0}
+    if payload.list_status not in ("certain", "considered"):
+        raise HTTPException(status_code=400, detail="Nieprawidłowy status listy (certain/considered)")
+
+    with get_db() as client:
+        wid = _get_or_create_wedding_id(client, current_user)
+        placeholders = ",".join(["?"] * len(payload.guest_ids))
+        params = [payload.list_status, wid] + payload.guest_ids
+        client.execute(
+            f"UPDATE guests SET list_status = ? WHERE wedding_id = ? AND id IN ({placeholders})",
+            params,
+        )
+        return {"updated": len(payload.guest_ids), "list_status": payload.list_status}
+
+
 @router.put("/{guest_id}", response_model=GuestResponse)
 def update_guest(
     guest_id: int,
@@ -492,7 +623,8 @@ def update_guest(
                 rsvp_status = ?, diet = ?, needs_hotel = ?, room_number = ?,
                 nights_count = ?, accommodation_payer = ?, invitation_salutation = ?,
                 needs_transport = ?, transport_pickup = ?, transport_return_time = ?,
-                seating_notes = ?, rsvp_group_id = ?, rsvp_token = ?, invite_sent = ?
+                seating_notes = ?, rsvp_group_id = ?, rsvp_token = ?, invite_sent = ?,
+                list_status = ?, allow_plus_one = ?, allergies_notes = ?, guest_side = ?
             WHERE id = ? AND wedding_id = ?
             RETURNING *
             """,
@@ -515,11 +647,18 @@ def update_guest(
                 merged["rsvp_group_id"],
                 merged["rsvp_token"],
                 merged["invite_sent"],
+                merged.get("list_status") or "certain",
+                merged.get("allow_plus_one") or 0,
+                merged.get("allergies_notes"),
+                merged.get("guest_side") or "shared",
                 guest_id,
                 wid,
             ],
         )
-        return row_to_dict(res.rows[0])
+        updated = row_to_dict(res.rows[0])
+        if (updated.get("allow_plus_one") or 0) == 1 and (updated.get("is_plus_one") or 0) == 0:
+            _ensure_plus_one_companion(client, wid, updated)
+        return updated
 
 
 @router.patch("/{guest_id}/assign-table", response_model=GuestResponse)
